@@ -1,0 +1,278 @@
+{
+  "entities": {
+    "LaunchSettings": {
+      "title": "LaunchSettings",
+      "description": "Publicly readable launch countdown, announcement, and social configuration managed by REDEEMHUB administrators.",
+      "type": "object",
+      "properties": {
+        "websiteTitle": {
+          "type": "string",
+          "description": "Website display title.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "announcementText": {
+          "type": "string",
+          "description": "Announcement banner text shown above the hero.",
+          "minLength": 0,
+          "maxLength": 320
+        },
+        "tickerText": {
+          "type": "string",
+          "description": "Scrolling news ticker text shown across public views.",
+          "minLength": 0,
+          "maxLength": 320
+        },
+        "earlyAccessCode": {
+          "type": "string",
+          "description": "Early access code published when app launches.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "App download link published when countdown ends or launch is activated.",
+          "minLength": 0,
+          "maxLength": 320
+        },
+        "earlyAccessEnabled": {
+          "type": "boolean",
+          "description": "Whether early access code and download link are manually enabled."
+        },
+        "launchDate": {
+          "type": "string",
+          "description": "ISO-8601 launch timestamp or empty string when coming soon.",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "launchStatus": {
+          "type": "string",
+          "description": "Current launch status label.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "waitlistEnabled": {
+          "type": "boolean",
+          "description": "Whether new VIP waitlist sign-ups are enabled."
+        },
+        "contactEmail": {
+          "type": "string",
+          "description": "Public support contact email.",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "socialX": {
+          "type": "string",
+          "description": "X/Twitter URL.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "socialDiscord": {
+          "type": "string",
+          "description": "Discord URL.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "socialInstagram": {
+          "type": "string",
+          "description": "Instagram URL.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "socialTelegram": {
+          "type": "string",
+          "description": "Telegram URL.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last settings update."
+        }
+      },
+      "required": [
+        "websiteTitle",
+        "announcementText",
+        "tickerText",
+        "earlyAccessCode",
+        "downloadUrl",
+        "earlyAccessEnabled",
+        "launchDate",
+        "launchStatus",
+        "waitlistEnabled",
+        "contactEmail",
+        "socialX",
+        "socialDiscord",
+        "socialInstagram",
+        "socialTelegram",
+        "updatedAt"
+      ]
+    },
+    "VipPass": {
+      "title": "VipPass",
+      "description": "Owner-isolated VIP waitlist pass synced to a verified user's Firebase account.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the pass owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified email address of the VIP member.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "queueNumber": {
+          "type": "integer",
+          "description": "Sequential queue number assigned by backend."
+        },
+        "formattedQueueNumber": {
+          "type": "string",
+          "description": "Formatted VIP queue number such as #0001.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^#[0-9]{4,12}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "VIP membership status.",
+          "enum": ["active", "waitlisted", "invited"]
+        },
+        "verifiedAt": {
+          "type": "string",
+          "description": "ISO timestamp when OTP verification completed.",
+          "minLength": 10,
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "ownerId",
+        "email",
+        "queueNumber",
+        "formattedQueueNumber",
+        "status",
+        "verifiedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized REDEEMHUB administrator record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "WaitlistMeta": {
+      "title": "WaitlistMeta",
+      "description": "Non-PII sequential waitlist counter and atomic batch pointer stored at /settings/waitlist_meta.",
+      "type": "object",
+      "properties": {
+        "totalCount": {
+          "type": "integer",
+          "description": "Total registered VIP waitlist count used for sequential queue numbering."
+        },
+        "lastEntryId": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the most recent waitlist entry email (non-PII).",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]*$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last counter update."
+        }
+      },
+      "required": ["totalCount", "lastEntryId", "updatedAt"]
+    },
+    "WaitlistEntry": {
+      "title": "WaitlistEntry",
+      "description": "Admin-readable VIP waitlist registration keyed by SHA-256 hex digest of normalized email.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Normalized email address of the VIP waitlist registrant.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "queueNumber": {
+          "type": "integer",
+          "description": "Sequential queue number assigned atomically."
+        },
+        "formattedQueueNumber": {
+          "type": "string",
+          "description": "Formatted VIP queue number such as #0001.",
+          "minLength": 2,
+          "maxLength": 16,
+          "pattern": "^#[0-9]{4,12}$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Waitlist membership status.",
+          "enum": ["active"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        }
+      },
+      "required": ["email", "queueNumber", "formattedQueueNumber", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/LaunchSettings" },
+      "description": "Public site configuration (/settings/launch) and non-PII waitlist counter (/settings/waitlist_meta)."
+    },
+    "/waitlist_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/WaitlistEntry" },
+      "description": "Email waitlist registrations keyed by SHA-256 hash; strictly admin-readable for PII isolation."
+    },
+    "/vip_passes/{userId}": {
+      "schema": { "$ref": "#/entities/VipPass" },
+      "description": "Private owner-scoped VIP pass sync documents containing member email and queue position."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Admin role documents keyed by Firebase Auth UID."
+    }
+  }
+}

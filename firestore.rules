@@ -1,0 +1,303 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isEmailVerified() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isEmailVerified() && (
+        request.auth.token.email == 'redeemhub67889@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Validation Blueprint: LaunchSettings
+    function isValidLaunchSettings(data) {
+      return data.keys().hasAll([
+        'websiteTitle',
+        'announcementText',
+        'tickerText',
+        'earlyAccessCode',
+        'downloadUrl',
+        'earlyAccessEnabled',
+        'launchDate',
+        'launchStatus',
+        'waitlistEnabled',
+        'contactEmail',
+        'socialX',
+        'socialDiscord',
+        'socialInstagram',
+        'socialTelegram',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'websiteTitle',
+        'announcementText',
+        'tickerText',
+        'earlyAccessCode',
+        'downloadUrl',
+        'earlyAccessEnabled',
+        'launchDate',
+        'launchStatus',
+        'waitlistEnabled',
+        'contactEmail',
+        'socialX',
+        'socialDiscord',
+        'socialInstagram',
+        'socialTelegram',
+        'updatedAt'
+      ]) &&
+      data.websiteTitle is string && data.websiteTitle.size() >= 1 && data.websiteTitle.size() <= 100 &&
+      data.announcementText is string && data.announcementText.size() <= 320 &&
+      data.tickerText is string && data.tickerText.size() <= 320 &&
+      data.earlyAccessCode is string && data.earlyAccessCode.size() <= 80 &&
+      data.downloadUrl is string && data.downloadUrl.size() <= 320 &&
+      data.earlyAccessEnabled is bool &&
+      data.launchDate is string && data.launchDate.size() <= 64 &&
+      data.launchStatus is string && data.launchStatus.size() >= 1 && data.launchStatus.size() <= 40 &&
+      data.waitlistEnabled is bool &&
+      data.contactEmail is string && data.contactEmail.size() >= 3 && data.contactEmail.size() <= 120 &&
+      data.socialX is string && data.socialX.size() <= 200 &&
+      data.socialDiscord is string && data.socialDiscord.size() <= 200 &&
+      data.socialInstagram is string && data.socialInstagram.size() <= 200 &&
+      data.socialTelegram is string && data.socialTelegram.size() <= 200 &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: VipPass
+    function isValidVipPass(data, userId) {
+      return data.keys().hasAll([
+        'ownerId',
+        'email',
+        'queueNumber',
+        'formattedQueueNumber',
+        'status',
+        'verifiedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'ownerId',
+        'email',
+        'queueNumber',
+        'formattedQueueNumber',
+        'status',
+        'verifiedAt',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.ownerId is string && isValidId(data.ownerId) && data.ownerId == userId &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.queueNumber is int && data.queueNumber >= 1 && data.queueNumber <= 10000000 &&
+      data.formattedQueueNumber is string && data.formattedQueueNumber.size() >= 2 && data.formattedQueueNumber.size() <= 16 &&
+      data.formattedQueueNumber.matches('^#[0-9]{4,12}$') &&
+      data.status is string && data.status in ['active', 'waitlisted', 'invited'] &&
+      data.verifiedAt is string && data.verifiedAt.size() >= 10 && data.verifiedAt.size() <= 64 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: AdminMember
+    function isValidAdminMember(data, adminId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+      data.uid is string && isValidId(data.uid) && data.uid == adminId &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.createdAt is timestamp;
+    }
+
+    // Validation Blueprint: WaitlistMeta (non-PII aggregate counter)
+    function isValidWaitlistMeta(data) {
+      return data.keys().hasAll(['totalCount', 'lastEntryId', 'updatedAt']) &&
+      data.keys().hasOnly(['totalCount', 'lastEntryId', 'updatedAt']) &&
+      data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 10000000 &&
+      data.lastEntryId is string && data.lastEntryId.size() <= 128 &&
+      (data.lastEntryId == '' || isValidId(data.lastEntryId)) &&
+      data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: WaitlistEntry (PII isolated to admins on read)
+    function isValidWaitlistEntry(data, entryId) {
+      return data.keys().hasAll([
+        'email',
+        'queueNumber',
+        'formattedQueueNumber',
+        'status',
+        'createdAt'
+      ]) &&
+      data.keys().hasOnly([
+        'email',
+        'queueNumber',
+        'formattedQueueNumber',
+        'status',
+        'createdAt'
+      ]) &&
+      entryId.matches('^[a-f0-9]{64}$') &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+      data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$') &&
+      data.queueNumber is int && data.queueNumber >= 1 && data.queueNumber <= 10000000 &&
+      data.formattedQueueNumber is string && data.formattedQueueNumber.size() >= 2 && data.formattedQueueNumber.size() <= 16 &&
+      data.formattedQueueNumber.matches('^#[0-9]{4,12}$') &&
+      data.status is string && data.status == 'active' &&
+      data.createdAt is timestamp;
+    }
+
+    // Connection test document (read-only ping)
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Public launch configuration & non-PII waitlist counter
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && (settingId == 'launch' || settingId == 'waitlist_meta');
+      allow list: if false;
+      allow create: if isValidId(settingId) && (
+        (
+          settingId == 'launch' &&
+          isAdmin() &&
+          isValidLaunchSettings(incoming()) &&
+          incoming().updatedAt == request.time
+        ) ||
+        (
+          settingId == 'waitlist_meta' &&
+          isValidWaitlistMeta(incoming()) &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              incoming().totalCount == 1 &&
+              incoming().lastEntryId.matches('^[a-f0-9]{64}$') &&
+              !exists(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryId)) &&
+              existsAfter(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryId))
+            )
+          )
+        )
+      );
+      allow update: if isValidId(settingId) && (
+        (
+          settingId == 'launch' &&
+          isAdmin() &&
+          isValidLaunchSettings(incoming()) &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'websiteTitle',
+            'announcementText',
+            'tickerText',
+            'earlyAccessCode',
+            'downloadUrl',
+            'earlyAccessEnabled',
+            'launchDate',
+            'launchStatus',
+            'waitlistEnabled',
+            'contactEmail',
+            'socialX',
+            'socialDiscord',
+            'socialInstagram',
+            'socialTelegram',
+            'updatedAt'
+          ])
+        ) ||
+        (
+          settingId == 'waitlist_meta' &&
+          isValidWaitlistMeta(incoming()) &&
+          incoming().updatedAt == request.time && (
+            isAdmin() || (
+              incoming().diff(existing()).affectedKeys().hasOnly(['totalCount', 'lastEntryId', 'updatedAt']) &&
+              incoming().totalCount == existing().totalCount + 1 &&
+              incoming().lastEntryId.matches('^[a-f0-9]{64}$') &&
+              !exists(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryId)) &&
+              existsAfter(/databases/$(database)/documents/waitlist_entries/$(incoming().lastEntryId))
+            )
+          )
+        )
+      );
+      allow delete: if false;
+    }
+
+    // Admin-readable VIP waitlist entries (write-once atomic creation paired with waitlist_meta)
+    match /waitlist_entries/{entryId} {
+      allow get: if isValidId(entryId) && isAdmin();
+      allow list: if isAdmin() && resource.data.queueNumber >= 1;
+      allow create: if isValidId(entryId) &&
+        isValidWaitlistEntry(incoming(), entryId) &&
+        incoming().createdAt == request.time && (
+          isAdmin() || (
+            (!exists(/databases/$(database)/documents/settings/launch) || get(/databases/$(database)/documents/settings/launch).data.waitlistEnabled == true) &&
+            getAfter(/databases/$(database)/documents/settings/waitlist_meta).data.totalCount == incoming().queueNumber &&
+            getAfter(/databases/$(database)/documents/settings/waitlist_meta).data.lastEntryId == entryId
+          )
+        );
+      allow update: if false;
+      allow delete: if isValidId(entryId) && isAdmin();
+    }
+
+    // Owner-isolated VIP passes (contains PII: email)
+    match /vip_passes/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() || (isEmailVerified() && resource.data.ownerId == request.auth.uid);
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidVipPass(incoming(), userId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'active' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isValidVipPass(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().email == existing().email &&
+            incoming().queueNumber == existing().queueNumber &&
+            incoming().formattedQueueNumber == existing().formattedQueueNumber &&
+            incoming().verifiedAt == existing().verifiedAt &&
+            incoming().status == existing().status &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['updatedAt'])
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Admin registry (bootstrap-protected)
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isEmailVerified() && request.auth.uid == adminId));
+      allow list: if false;
+      allow create, update: if isValidId(adminId) &&
+        isAdmin() &&
+        isValidAdminMember(incoming(), adminId) &&
+        incoming().createdAt == request.time;
+      allow delete: if isValidId(adminId) &&
+        isAdmin() &&
+        adminId != request.auth.uid;
+    }
+  }
+}

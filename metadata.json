@@ -1,0 +1,6 @@
+{
+  "name": "REDEEMHUB VIP ACCESS",
+  "description": "Exclusive VIP waitlist platform for REDEEMHUB — Don't Just Wait. Get Rewarded for Waiting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
